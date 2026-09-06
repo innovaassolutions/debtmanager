@@ -35,6 +35,37 @@ export default async function LoansPage({ searchParams }: Props) {
   const { data: loans } = await query;
   const typedLoans = (loans ?? []) as (Loan & { creditor: { name: string } })[];
 
+  const loanIds = typedLoans.map((l) => l.id);
+
+  const [paymentsRes, interestRes, disbursementsRes] = await Promise.all([
+    supabase.from('payments').select('loan_id, amount, payment_date').in('loan_id', loanIds),
+    supabase.from('interest_accruals').select('loan_id, amount, accrual_date').in('loan_id', loanIds),
+    supabase.from('disbursements').select('loan_id, amount, disbursement_date').in('loan_id', loanIds),
+  ]);
+
+  const loanRows = typedLoans
+    .map((loan) => {
+      const payments = (paymentsRes.data ?? []).filter((p) => p.loan_id === loan.id);
+      const interest = (interestRes.data ?? []).filter((i) => i.loan_id === loan.id);
+      const disbursements = (disbursementsRes.data ?? []).filter((d) => d.loan_id === loan.id);
+
+      const totalPayments = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+      const totalInterest = interest.reduce((sum, i) => sum + Number(i.amount), 0);
+      const totalDisbursed = disbursements.reduce((sum, d) => sum + Number(d.amount), 0);
+      const effectivePrincipal = disbursements.length > 0 ? totalDisbursed : Number(loan.principal);
+      const balance = effectivePrincipal + totalInterest - totalPayments;
+
+      const lastActivity = [
+        loan.loan_date,
+        ...payments.map((p) => p.payment_date),
+        ...interest.map((i) => i.accrual_date),
+        ...disbursements.map((d) => d.disbursement_date),
+      ].reduce((max, d) => (d > max ? d : max));
+
+      return { loan, balance, lastActivity };
+    })
+    .sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -60,13 +91,14 @@ export default async function LoansPage({ searchParams }: Props) {
               <TableRow>
                 <TableHead>Creditor</TableHead>
                 <TableHead>Principal</TableHead>
+                <TableHead>Balance</TableHead>
                 <TableHead>Rate</TableHead>
-                <TableHead>Date</TableHead>
+                <TableHead>Last Activity</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {typedLoans.map((loan) => (
+              {loanRows.map(({ loan, balance, lastActivity }) => (
                 <TableRow key={loan.id}>
                   <TableCell>
                     <Link href={`/loans/${loan.id}`} className="font-medium text-foreground hover:underline">
@@ -74,8 +106,9 @@ export default async function LoansPage({ searchParams }: Props) {
                     </Link>
                   </TableCell>
                   <TableCell>{formatCurrency(Number(loan.principal))}</TableCell>
+                  <TableCell className="font-medium">{formatCurrency(Math.max(0, balance))}</TableCell>
                   <TableCell>{loan.interest_rate}%</TableCell>
-                  <TableCell>{formatDate(loan.loan_date)}</TableCell>
+                  <TableCell>{formatDate(lastActivity)}</TableCell>
                   <TableCell>
                     <Badge variant={statusVariant[loan.status]}>
                       {LOAN_STATUS_LABELS[loan.status]}
