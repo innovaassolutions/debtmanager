@@ -13,6 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://debtmanager-innovaas-solutions.vercel.app'),
   title: 'Financial Manager',
   description: 'Personal finance and loan management',
   icons: {

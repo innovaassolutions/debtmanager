@@ -9,19 +9,36 @@ import { IncomePipeline } from '@/components/portal/proposal/income-pipeline';
 import { RepaymentProposal } from '@/components/portal/proposal/repayment-proposal';
 import { CommitmentStatement } from '@/components/portal/proposal/commitment-statement';
 
-export const metadata: Metadata = {
-  title: 'Repayment Proposal — Todd Abraham',
-  description:
-    'A formal repayment proposal with full transparency and commitment.',
-  openGraph: {
-    title: 'Repayment Proposal — Todd Abraham',
-    description:
-      'A formal repayment proposal with full transparency and commitment.',
-  },
-};
-
 interface Props {
   params: Promise<{ token: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { token } = await params;
+  const supabase = createAdminClient();
+
+  const { data: creditor } = await supabase
+    .from('creditors')
+    .select('name')
+    .eq('access_token', token)
+    .single();
+
+  const title = creditor
+    ? `Repayment Proposal for ${creditor.name} — Todd Abraham`
+    : 'Repayment Proposal — Todd Abraham';
+  const description = creditor
+    ? `A personal repayment proposal prepared for ${creditor.name}, with full transparency and commitment.`
+    : 'A formal repayment proposal with full transparency and commitment.';
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: ['/gailfinancemanager.png'],
+    },
+  };
 }
 
 export default async function ProposalPage({ params }: Props) {

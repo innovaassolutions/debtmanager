@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { notFound } from 'next/navigation';
 import { PortalHeader } from '@/components/portal/portal-header';
@@ -10,6 +11,34 @@ import type { TokenArrangement } from '@/types/database';
 
 interface Props {
   params: Promise<{ token: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { token } = await params;
+  const supabase = createAdminClient();
+
+  const { data: creditor } = await supabase
+    .from('creditors')
+    .select('name')
+    .eq('access_token', token)
+    .single();
+
+  if (!creditor) {
+    return { title: 'Financial Manager' };
+  }
+
+  const title = `${creditor.name} — Creditor Portal`;
+  const description = `Loan summary, disbursements, and payment history prepared for ${creditor.name}.`;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      images: ['/gailfinancemanager.png'],
+    },
+  };
 }
 
 export default async function PortalPage({ params }: Props) {
